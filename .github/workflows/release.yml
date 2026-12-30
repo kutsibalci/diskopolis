@@ -1,7 +1,9 @@
-# Push a tag such as v0.1.0 and the programs for all three systems are built
-# and attached to a draft release. Check it, then press "Publish".
+# Builds the programs for all three systems and attaches them to a draft
+# release. Start it under Actions > Release > Run workflow, or push a tag such
+# as v0.2.0. Check the draft, then press "Publish release".
 name: Release
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
 
@@ -42,10 +44,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
-      - run: gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "Diskopolis $TAG"
+      - name: Draft the release
+        run: |
+          tag="v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          gh release create "$tag" out/* --target "$GITHUB_SHA" --draft --generate-notes --title "Diskopolis $tag"
