@@ -1,0 +1,51 @@
+# Push a tag such as v0.1.0 and the programs for all three systems are built
+# and attached to a draft release. Check it, then press "Publish".
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x64, exe: diskopolis.exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, name: macos-arm64, exe: diskopolis }
+          - { os: macos-latest, target: x86_64-apple-darwin, name: macos-x64, exe: diskopolis }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, name: linux-x64, exe: diskopolis }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Pack
+        run: |
+          dir="diskopolis-${{ matrix.name }}"
+          mkdir "$dir"
+          cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" README.md LICENSE "$dir"
+          cp assets/fonts/OFL.txt "$dir/FONT-LICENSE.txt"
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "$dir.zip" "$dir"; else tar czf "$dir.tar.gz" "$dir"; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: diskopolis-${{ matrix.name }}.*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - run: gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "Diskopolis $TAG"
