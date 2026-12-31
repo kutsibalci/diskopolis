@@ -39,8 +39,41 @@ jobs:
           name: ${{ matrix.name }}
           path: diskopolis-${{ matrix.name }}.*
 
-  release:
+  # Pack the Windows program into an installer.
+  setup:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+      - run: sudo apt-get update -q && sudo apt-get install -yq nsis
+      - run: |
+          unzip -q diskopolis-windows-x64.zip
+          version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          makensis -INPUTCHARSET UTF8 -DVERSION="$version" \
+            -DEXE="$PWD/diskopolis-windows-x64/diskopolis.exe" \
+            -DOUT="$PWD/diskopolis-setup.exe" installer/diskopolis.nsi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup
+          path: diskopolis-setup.exe
+
+  # Install and uninstall it on a real Windows.
+  try-setup:
+    needs: setup
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup
+      - run: ./installer/check.ps1 -Setup ./diskopolis-setup.exe
+        shell: pwsh
+
+  release:
+    needs: [build, try-setup]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -53,4 +86,14 @@ jobs:
       - name: Draft the release
         run: |
           tag="v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
-          gh release create "$tag" out/* --target "$GITHUB_SHA" --draft --generate-notes --title "Diskopolis $tag"
+          state="$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          case "$state" in
+            none)
+              gh release create "$tag" out/* --target "$GITHUB_SHA" --draft --generate-notes --title "Diskopolis $tag" ;;
+            true)
+              gh release upload "$tag" out/* --clobber
+              gh release edit "$tag" --target "$GITHUB_SHA" ;;
+            *)
+              echo "$tag is already published: raise the version in Cargo.toml first." >&2
+              exit 1 ;;
+          esac

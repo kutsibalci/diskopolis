@@ -70,7 +70,28 @@ fn main() -> eframe::Result {
         centered: true,
         ..Default::default()
     };
-    eframe::run_native("Diskopolis", options, Box::new(|cc| Ok(Box::new(app::App::new(cc, args)?))))
+    let lang = args.lang.unwrap_or_else(i18n::Lang::detect);
+    let unattended = args.shot.is_some();
+    let result = eframe::run_native(
+        "Diskopolis",
+        options,
+        Box::new(|cc| Ok(Box::new(app::App::new(cc, args)?))),
+    );
+    if let Err(e) = &result
+        && !unattended
+    {
+        // Started by a double-click there is no console: say what is wrong.
+        let text = lang.pick(
+            "Diskopolis açılamadı. Program OpenGL 3.3 destekleyen bir ekran kartı ister; ekran kartı sürücüsünü güncellemek çoğu zaman çözer.",
+            "Diskopolis could not start. It needs a graphics card with OpenGL 3.3; updating the graphics driver usually helps.",
+        );
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("Diskopolis")
+            .set_description(format!("{text}\n\n{e}"))
+            .show();
+    }
+    result
 }
 
 #[derive(Default)]

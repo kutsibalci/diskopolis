@@ -64,7 +64,16 @@ Yalnızca sonuncuyla değil, eski taramalardan istediğinle karşılaştırabili
 
 ## İndir
 
-[Releases](../../releases) sayfasından sistemine uygun arşivi indir, aç ve `diskopolis` programını çalıştır. Programlar imzalı olmadığı için Windows SmartScreen ve macOS Gatekeeper ilk açılışta onay ister.
+[Releases](../../releases) sayfasından:
+
+| Sistem | Dosya |
+|---|---|
+| **Windows** | `diskopolis-setup.exe` programı kurar, Başlat menüsüne ve masaüstüne kısayol koyar, klasör ve disklerin sağ tık menüsüne *Diskopolis'te gez* ekler. Yönetici izni istemez; istemediğin eklentinin işaretini kaldırabilirsin. |
+| Windows, kurulumsuz | `diskopolis-windows-x64.zip`: aç ve çalıştır |
+| macOS | Apple işlemcili Mac için `diskopolis-macos-arm64.tar.gz`, Intel için `diskopolis-macos-x64.tar.gz` |
+| Linux | `diskopolis-linux-x64.tar.gz` |
+
+Programlar imzalı olmadığı için Windows SmartScreen ve macOS Gatekeeper ilk açılışta onay ister.
 
 Önce denemek istersen açılış ekranında **örnek şehir** var: hiçbir dosya gerçek değil, istediğini yıkabilirsin.
 

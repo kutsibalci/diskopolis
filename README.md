@@ -68,7 +68,16 @@ A poster of your city to share: its nickname, how much it grew, your busiest yea
 
 ## Download
 
-Get the archive for your system from [Releases](../../releases), unpack it and run `diskopolis`. The programs are not code-signed, so Windows SmartScreen and macOS Gatekeeper ask before the first start.
+From [Releases](../../releases):
+
+| System | File |
+|---|---|
+| **Windows** | `diskopolis-setup.exe` installs it with shortcuts in the Start menu and on the desktop, and adds *Explore in Diskopolis* to the right-click menu of folders and drives. No administrator rights needed; every extra can be unticked. |
+| Windows, portable | `diskopolis-windows-x64.zip`: unpack and run |
+| macOS | `diskopolis-macos-arm64.tar.gz` for Apple silicon, `diskopolis-macos-x64.tar.gz` for Intel |
+| Linux | `diskopolis-linux-x64.tar.gz` |
+
+The programs are not code-signed, so Windows SmartScreen and macOS Gatekeeper ask before the first start.
 
 No disk handy? The welcome screen has a **demo city** where nothing is real and everything may be demolished.
 
@@ -135,6 +144,7 @@ For *What grew?*, a small summary of each scan stays on your computer: names and
 | `src/app.rs`, `src/theme.rs` | the window, built with egui |
 | `src/report.rs` | the poster |
 | `src/os.rs` | drives, file manager, recycle bin and its safety rules |
+| `installer/` | the Windows installer and its test |
 
 ## Contributing
 

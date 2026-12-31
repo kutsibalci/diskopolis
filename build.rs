@@ -14,6 +14,7 @@ fn resource() {
     r.set_icon("assets/icon.ico");
     r.set("ProductName", "Diskopolis");
     r.set("FileDescription", "Diskopolis");
+    r.set("LegalCopyright", "© 2026 Hüseyin Kutsi Balcı, GPL-3.0-or-later");
     // A missing resource compiler only costs the icon.
     if let Err(e) = r.compile() {
         println!("cargo:warning=no icon in the exe: {e}");
