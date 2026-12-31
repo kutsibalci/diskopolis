@@ -97,10 +97,13 @@ impl Town {
         t
     }
 
-    pub fn demo() -> Self {
-        let tree = demo::tree();
+    pub fn demo(lang: Lang) -> Self {
+        let mut tree = demo::tree();
         let past = demo::last_month(&tree);
-        let changes = Changes::between(&past, &tree);
+        let mut changes = Changes::between(&past, &tree);
+        if lang == Lang::Tr {
+            demo::speak_turkish(&mut tree, &mut changes);
+        }
         let past = vec![Past { taken: past.taken, file: Default::default() }];
         Town { demo: true, ..Town::new(tree, past, Some(changes)) }
     }
@@ -295,7 +298,7 @@ mod tests {
 
     #[test]
     fn a_folder_swallows_listed_files_inside_it() {
-        let mut t = Town::demo();
+        let mut t = Town::demo(Lang::En);
         let (games, rally) = (named(&t, "Games"), named(&t, "Rally 98"));
         let car = t.tree.children(rally).next().unwrap();
         t.toggle_doomed(car);
@@ -313,7 +316,7 @@ mod tests {
 
     #[test]
     fn demolition_clears_the_ground() {
-        let mut t = Town::demo();
+        let mut t = Town::demo(Lang::En);
         let (vm, rally) = (named(&t, "ubuntu-001.vdi"), named(&t, "Rally 98"));
         let before = t.tree.stats.bytes;
         let size = t.size_of(&[vm, rally]);
@@ -333,7 +336,7 @@ mod tests {
 
     #[test]
     fn vacant_plots_only_show_with_the_changes() {
-        let mut t = Town::demo();
+        let mut t = Town::demo(Lang::En);
         assert!(t.city.lots.is_empty());
         t.open_tab(Tab::Changes);
         assert_eq!(t.city.lots.len(), 3);
@@ -343,7 +346,7 @@ mod tests {
 
     #[test]
     fn search_lights_the_right_buildings() {
-        let mut t = Town::demo();
+        let mut t = Town::demo(Lang::En);
         t.search = "rally".into();
         t.run_search();
         let rally = named(&t, "Rally 98");

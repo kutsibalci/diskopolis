@@ -25,6 +25,7 @@ use crate::render::{Renderer, View};
 use crate::report::{self, Card};
 use crate::scan::{self, Progress};
 use crate::scene::{self, Camera, Hit, Hour, Look, Marks, Paint};
+use crate::settings::Settings;
 use crate::theme::{self, INK, Icon, LINE, MUTED, PANEL, RAISED, TEXT, YELLOW};
 use crate::town::{BUDGET, Tab, Town};
 use crate::tree::{Kind, NO_TIME, Tree};
@@ -96,7 +97,10 @@ pub struct App {
     poster: Option<Poster>,
     toast: Option<(String, Instant)>,
     start: Instant,
-    traffic_on: bool,
+    /// Written back when the window closes.
+    settings: Settings,
+    help: bool,
+    unattended: bool,
     shot: Option<shot::Shot>,
     /// Set when the city on the graphics card is out of date.
     stale: bool,
@@ -107,11 +111,15 @@ fn lock(r: &Mutex<Renderer>) -> MutexGuard<'_, Renderer> {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, args: Args) -> Result<Self, String> {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        args: Args,
+        settings: Settings,
+    ) -> Result<Self, String> {
         theme::install(&cc.egui_ctx);
         let gl = cc.gl.as_ref().ok_or("this computer offers no OpenGL")?;
-        let lang = args.lang.unwrap_or_else(Lang::detect);
-        let hour = args.hour.unwrap_or(Hour::Night);
+        let lang = args.lang.or(settings.lang).unwrap_or_else(Lang::detect);
+        let hour = args.hour.unwrap_or(settings.hour);
         let mut app = App {
             lang,
             hour,
@@ -123,12 +131,14 @@ impl App {
             poster: None,
             toast: None,
             start: Instant::now(),
-            traffic_on: true,
+            settings,
+            help: false,
+            unattended: args.shot.is_some(),
             shot: args.shot,
             stale: false,
         };
         if args.demo {
-            app.show_town(Town::demo());
+            app.show_town(Town::demo(lang));
         } else if let Some(folder) = args.folder {
             app.scan(folder, &cc.egui_ctx);
         }
@@ -198,6 +208,19 @@ impl eframe::App for App {
             }
         }
 
+        ctx.input(|i| {
+            let v = i.viewport();
+            if v.minimized != Some(true) {
+                self.settings.maximized = v.maximized == Some(true);
+                if let (false, Some(r)) = (self.settings.maximized, v.inner_rect) {
+                    self.settings.window = Some([r.width(), r.height()]);
+                }
+            }
+        });
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F1)) {
+            self.help = !self.help;
+        }
+
         self.poll_scan();
         self.poll_trash();
         if self.stale
@@ -215,10 +238,14 @@ impl eframe::App for App {
             Screen::Scanning { .. } => self.ui_scanning(ui),
             Screen::City(_) => self.ui_city(ui, &gl),
         }
+        self.ui_help(&ctx);
         self.ui_toast(&ctx);
     }
 
     fn on_exit(&mut self, gl: Option<&glow::Context>) {
+        if !self.unattended {
+            self.settings.save();
+        }
         if let Some(gl) = gl {
             lock(&self.renderer).destroy(gl);
         }
@@ -371,14 +398,22 @@ impl App {
         let mut go: Option<PathBuf> = None;
         let mut show_demo = false;
         let mut flip = false;
+        let mut help = false;
         let ctx = ui.ctx().clone();
 
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(INK)).show(ui, |ui| {
             let full = ui.max_rect();
             paint_skyline(ui, full, self.start.elapsed().as_secs_f32(), None);
 
-            let corner = Rect::from_min_size(full.right_top() + vec2(-70.0, 20.0), vec2(50.0, 32.0));
-            flip = ui.put(corner, egui::Button::new(lang.pick("EN", "TR"))).clicked();
+            let corner = Rect::from_min_size(full.right_top() + vec2(-116.0, 20.0), vec2(96.0, 34.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| {
+                ui.horizontal(|ui| {
+                    let other = egui::Button::new(lang.pick("EN", "TR"));
+                    flip = ui.add_sized(vec2(50.0, 34.0), other).clicked();
+                    let tip = lang.pick("Yardım (F1)", "Help (F1)");
+                    help = theme::icon_button(ui, Icon::Help, false, tip).clicked();
+                });
+            });
 
             let Screen::Welcome { places, error } = &self.screen else { return };
             let column = Rect::from_min_size(
@@ -432,12 +467,14 @@ impl App {
         });
         ctx.request_repaint_after(Duration::from_millis(33));
 
+        self.help |= help;
         if flip {
             self.lang = if lang == Lang::Tr { Lang::En } else { Lang::Tr };
+            self.settings.lang = Some(self.lang);
             self.welcome(None);
         }
         if show_demo {
-            self.show_town(Town::demo());
+            self.show_town(Town::demo(self.lang));
         }
         if let Some(p) = go {
             self.scan(p, &ctx);
@@ -672,7 +709,7 @@ impl App {
             || town.sinking().is_some();
         if moving || self.stale {
             ctx.request_repaint();
-        } else if self.traffic_on && ctx.input(|i| i.focused) {
+        } else if self.settings.traffic && ctx.input(|i| i.focused) {
             ctx.request_repaint_after(Duration::from_millis(33));
         } else if town.trashing.is_some() || town.built.elapsed().as_secs_f32() < HINT_SECONDS + 2.0
         {
@@ -809,7 +846,7 @@ impl App {
     /// Mouse and keyboard.
     fn steer(&mut self, ui: &Ui, rect: Rect, r: &egui::Response, wish: &mut Wishes) {
         let ctx = ui.ctx();
-        let modal = self.poster.is_some();
+        let modal = self.poster.is_some() || self.help;
         let Screen::City(town) = &mut self.screen else { return };
         if modal || town.confirm.is_some() {
             town.hovered = None;
@@ -896,9 +933,10 @@ impl App {
             }
             if pressed(Key::N) {
                 self.hour = self.hour.next();
+                self.settings.hour = self.hour;
             }
             if pressed(Key::T) {
-                self.traffic_on = !self.traffic_on;
+                self.settings.traffic = !self.settings.traffic;
             }
             if pressed(Key::F5) && !town.demo {
                 wish.rescan = true;
@@ -935,7 +973,7 @@ impl App {
         let Screen::City(town) = &self.screen else { return };
         let view = self.view(town);
         let mut cars = Vec::new();
-        if self.traffic_on && view.grow >= 1.0 {
+        if self.settings.traffic && view.grow >= 1.0 {
             town.traffic.at(view.time, &mut cars);
         }
         lock(&self.renderer).set_cars(gl, &cars);
@@ -976,8 +1014,9 @@ impl App {
             }
             // How large the district looks from here.
             let apparent = d.plot.width().max(d.plot.depth()) / eye.distance(top);
-            let importance = apparent * if d.depth == 1 { 1.0 } else { 0.45 };
-            if importance > 0.055 {
+            // From afar only the main districts get a sign.
+            let importance = apparent * if d.depth == 1 { 1.0 } else { 0.30 };
+            if importance > 0.065 {
                 let at = pos2(
                     rect.center().x + ndc.x * rect.width() / 2.0,
                     rect.center().y - ndc.y * rect.height() / 2.0,
@@ -997,8 +1036,11 @@ impl App {
             }
             let size = (12.0 + importance * 26.0).clamp(13.0, 20.0);
             let name = theme::fit(ui, &town.tree.name(d.node), &theme::sign_font(size), 180.0);
-            let plate = theme::plate_rect(&p, at - vec2(0.0, 22.0), &name, size);
-            if taken.iter().any(|t| t.intersects(plate.expand(3.0))) || taken.len() > 18 {
+            let plate = theme::plate_rect(&p, at - vec2(0.0, 26.0), &name, size);
+            if !rect.contains_rect(plate) {
+                continue;
+            }
+            if taken.iter().any(|t| t.intersects(plate.expand(9.0))) || taken.len() > 14 {
                 continue;
             }
             p.line_segment(
@@ -1119,8 +1161,17 @@ impl App {
         let bar = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(rect.width() - 24.0, 36.0));
         let mut hour = self.hour;
         let mut home = false;
+        let mut help = false;
         ui.scope_builder(egui::UiBuilder::new().max_rect(bar), |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                help = theme::icon_button(
+                    ui,
+                    Icon::Help,
+                    false,
+                    lang.pick("Yardım (F1)", "Help (F1)"),
+                )
+                .clicked();
+                ui.add_space(6.0);
                 for h in Hour::ALL.into_iter().rev() {
                     let (icon, tip) = match h {
                         Hour::Night => (Icon::Moon, lang.pick("Gece (N)", "Night (N)")),
@@ -1169,7 +1220,11 @@ impl App {
                 });
             });
         });
-        self.hour = hour;
+        if hour != self.hour {
+            self.hour = hour;
+            self.settings.hour = hour;
+        }
+        self.help |= help;
         if home {
             self.goal = Camera::OVERVIEW;
         }
@@ -1245,37 +1300,56 @@ impl App {
                             ui.add(egui::Label::new(RichText::new(parent).size(13.0).color(MUTED)).wrap());
                         }
                         ui.add_space(6.0);
-                        ui.horizontal_wrapped(|ui| {
-                            if n.kind == Kind::Dir && ui.button(lang.pick("Mahalleye gir", "Enter")).clicked() {
-                                wish.enter = Some(id);
-                            }
-                            let target = if n.kind == Kind::Rest { n.parent } else { id };
-                            if !town.demo && ui.button(lang.pick("Klasörde göster", "Show in folder")).clicked() {
-                                wish.reveal = Some(town.tree.path(target));
-                            }
-                            if n.kind != Kind::Rest {
-                                let ok = can_trash(town, id);
-                                let listed = town.doomed.contains(&id);
-                                let text = if listed {
-                                    lang.pick("Listeden çıkar", "Take off the list")
-                                } else {
-                                    lang.pick("Yıkım listesine ekle", "Add to demolition list")
-                                };
-                                let covered = !listed && town.is_doomed(id);
-                                let list = ui.add_enabled(ok && !covered, egui::Button::new(text)).on_hover_text("X");
-                                toggle = list.clicked();
-                                let r = ui.add_enabled(ok, egui::Button::new(lang.pick("Çöpe taşı", "Move to bin")));
-                                if r.clicked() {
-                                    wish.ask_trash = Some(vec![id]);
+                        let ok = can_trash(town, id);
+                        let listed = town.doomed.contains(&id);
+                        let mut buttons = Vec::new();
+                        if n.kind == Kind::Dir {
+                            buttons.push((Act::Enter, true, lang.pick("Mahalleye gir", "Enter")));
+                        }
+                        if !town.demo {
+                            buttons.push((Act::Reveal, true, lang.pick("Klasörde göster", "Show in folder")));
+                        }
+                        if n.kind != Kind::Rest {
+                            let free = ok && (listed || !town.is_doomed(id));
+                            let text = if listed {
+                                lang.pick("Listeden çıkar", "Take off list")
+                            } else {
+                                lang.pick("Yıkıma işaretle", "Mark for demolition")
+                            };
+                            buttons.push((Act::Mark, free, text));
+                            buttons.push((Act::Bin, ok, lang.pick("Çöpe taşı", "Move to bin")));
+                        }
+                        // Two a row; a last single one gets the whole width.
+                        for row in buttons.chunks(2) {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 8.0;
+                                ui.spacing_mut().button_padding.x = 4.0;
+                                let width = (W - 8.0 * (row.len() - 1) as f32) / row.len() as f32;
+                                for &(act, enabled, text) in row {
+                                    let button = egui::Button::new(text);
+                                    let r = ui.add_enabled_ui(enabled, |ui| ui.add_sized(vec2(width, 32.0), button)).inner;
+                                    let r = match act {
+                                        Act::Mark => r.on_hover_text(lang.pick("Yıkım listesi (X)", "Demolition list (X)")),
+                                        Act::Bin => r.on_hover_text("Del").on_disabled_hover_text(lang.pick(
+                                            "Sistem, program ya da ana klasör: buradan taşınmaz. Programları kendi kaldırma ekranından sil.",
+                                            "System, program or main folder: not from here. Uninstall programs the regular way.",
+                                        )),
+                                        _ => r,
+                                    };
+                                    if r.clicked() {
+                                        match act {
+                                            Act::Enter => wish.enter = Some(id),
+                                            Act::Reveal => {
+                                                let target = if n.kind == Kind::Rest { n.parent } else { id };
+                                                wish.reveal = Some(town.tree.path(target));
+                                            }
+                                            Act::Mark => toggle = true,
+                                            Act::Bin => wish.ask_trash = Some(vec![id]),
+                                        }
+                                    }
                                 }
-                                if !ok {
-                                    r.on_disabled_hover_text(lang.pick(
-                                        "Sistem, program ya da ana klasör: buradan taşınmaz. Programları kendi kaldırma ekranından sil.",
-                                        "System, program or main folder: not from here. Uninstall programs the regular way.",
-                                    ));
-                                }
-                            }
-                        });
+                            });
+                        }
                     });
                 let corner = ui.min_rect().right_top() + vec2(-22.0, 22.0);
                 let r = ui.interact(Rect::from_center_size(corner, vec2(28.0, 28.0)), ui.scope_id().with("x"), Sense::click());
@@ -1293,11 +1367,16 @@ impl App {
         }
     }
 
-    fn ui_hint(&self, ui: &Ui, rect: Rect) {
+    fn ui_hint(&mut self, ui: &Ui, rect: Rect) {
         let Screen::City(town) = &self.screen else { return };
         let age = town.built.elapsed().as_secs_f32();
         let alpha = (1.0 - (age - HINT_SECONDS) / 2.0).clamp(0.0, 1.0);
+        if self.settings.hint_seen {
+            return;
+        }
         if alpha <= 0.0 {
+            // From now on it lives behind the question mark.
+            self.settings.hint_seen = true;
             return;
         }
         let text = self.lang.pick(
@@ -1451,6 +1530,93 @@ impl App {
         }
     }
 
+    /// Controls, version and license.
+    fn ui_help(&mut self, ctx: &egui::Context) {
+        if !self.help {
+            return;
+        }
+        let lang = self.lang;
+        let rows: [(&str, &str); 13] = match lang {
+            Lang::Tr => [
+                ("Sürükle", "döndür"),
+                ("Sağ tuş, W A S D", "gez"),
+                ("Tekerlek, + −", "yaklaş, uzaklaş"),
+                ("Tıkla", "bu bina ne?"),
+                ("Çift tıkla", "mahalleye gir, dosyaya uç"),
+                ("Ctrl+F", "ara"),
+                ("X", "yıkıma işaretle"),
+                ("Del", "çöp kutusuna taşı"),
+                ("Backspace", "üst klasör"),
+                ("Home", "kuşbakışı"),
+                ("F5", "yeniden tara"),
+                ("N", "gece, gündüz, akşamüstü"),
+                ("T", "trafiği aç, kapat"),
+            ],
+            Lang::En => [
+                ("Drag", "rotate"),
+                ("Right button, W A S D", "move"),
+                ("Wheel, + −", "zoom"),
+                ("Click", "what is this building?"),
+                ("Double-click", "enter a district, fly to a file"),
+                ("Ctrl+F", "search"),
+                ("X", "mark for demolition"),
+                ("Del", "move to the recycle bin"),
+                ("Backspace", "parent folder"),
+                ("Home", "overview"),
+                ("F5", "scan again"),
+                ("N", "night, day, dusk"),
+                ("T", "traffic on or off"),
+            ],
+        };
+        let mut close = false;
+        let mut failed = None;
+        let m = egui::Modal::new(egui::Id::unique("help")).frame(theme::dialog()).show(ctx, |ui| {
+            ui.set_width(430.0);
+            ui.label(
+                RichText::new(lang.pick("Kontroller", "Controls")).font(theme::sign_font(28.0)),
+            );
+            ui.add_space(4.0);
+            egui::Grid::new("controls").num_columns(2).spacing([18.0, 6.0]).show(ui, |ui| {
+                for (key, what) in rows {
+                    ui.label(RichText::new(key).font(theme::bold(15.0)).color(YELLOW));
+                    ui.label(what);
+                    ui.end_row();
+                }
+            });
+            ui.add_space(10.0);
+            ui.separator();
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(concat!("Diskopolis ", env!("CARGO_PKG_VERSION")))
+                    .font(theme::bold(15.0)),
+            );
+            let about = lang.pick(
+                "© 2026 Hüseyin Kutsi Balcı ve katkıda bulunanlar. GPL-3.0 lisanslı özgür yazılım.",
+                "© 2026 Hüseyin Kutsi Balcı and contributors. Free software under the GPL-3.0.",
+            );
+            ui.label(RichText::new(about).size(13.0).color(MUTED));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                close = ui
+                    .add_sized(vec2(110.0, 34.0), egui::Button::new(lang.pick("Kapat", "Close")))
+                    .clicked();
+                let source = egui::Button::new(lang.pick("GitHub sayfası", "GitHub page"));
+                if ui.add_sized(vec2(140.0, 34.0), source).clicked() {
+                    failed = os::open_link(env!("CARGO_PKG_REPOSITORY")).err();
+                }
+            });
+        });
+        if close || m.should_close() {
+            self.help = false;
+        }
+        if let Some(e) = failed {
+            self.say(format!(
+                "{}: {e}",
+                lang.pick("Tarayıcı açılamadı", "Could not open the browser")
+            ));
+        }
+    }
+
     fn ui_toast(&mut self, ctx: &egui::Context) {
         let Some((text, since)) = &self.toast else { return };
         let age = since.elapsed().as_secs_f32();
@@ -1475,6 +1641,15 @@ impl App {
             });
         ctx.request_repaint_after(Duration::from_millis(250));
     }
+}
+
+/// The buttons on the details card.
+#[derive(Clone, Copy)]
+enum Act {
+    Enter,
+    Reveal,
+    Mark,
+    Bin,
 }
 
 fn can_trash(town: &Town, id: u32) -> bool {
@@ -1699,16 +1874,16 @@ fn legend_row(
     share: f32,
     on: bool,
 ) -> egui::Response {
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
     let p = ui.painter();
     if on || r.hovered() {
         p.rect_filled(rect, 4.0, if on { RAISED } else { RAISED.gamma_multiply(0.6) });
     }
     let (l, r_) = (rect.left() + 6.0, rect.right() - 6.0);
-    p.rect_filled(Rect::from_min_size(pos2(l, rect.top() + 8.0), vec2(11.0, 11.0)), 2.0, color);
-    p.text(pos2(l + 20.0, rect.top() + 13.0), Align2::LEFT_CENTER, label, theme::body(15.0), TEXT);
-    p.text(pos2(r_, rect.top() + 13.0), Align2::RIGHT_CENTER, size, theme::bold(14.0), TEXT);
-    let bar = Rect::from_min_size(pos2(l, rect.bottom() - 6.0), vec2(r_ - l, 2.0));
+    p.rect_filled(Rect::from_min_size(pos2(l, rect.top() + 6.0), vec2(11.0, 11.0)), 2.0, color);
+    p.text(pos2(l + 20.0, rect.top() + 11.5), Align2::LEFT_CENTER, label, theme::body(15.0), TEXT);
+    p.text(pos2(r_, rect.top() + 11.5), Align2::RIGHT_CENTER, size, theme::bold(14.0), TEXT);
+    let bar = Rect::from_min_size(pos2(l, rect.bottom() - 3.0), vec2(r_ - l, 2.0));
     p.rect_filled(bar, 0.0, LINE);
     p.rect_filled(
         Rect::from_min_size(bar.min, vec2((bar.width() * share).max(2.0), 2.0)),
@@ -1719,7 +1894,7 @@ fn legend_row(
 }
 
 fn tower_row(ui: &mut Ui, name: &str, size: &str, color: Color32, on: bool) -> egui::Response {
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
     let p = ui.painter();
     if on || r.hovered() {
         p.rect_filled(rect, 4.0, if on { RAISED } else { RAISED.gamma_multiply(0.6) });

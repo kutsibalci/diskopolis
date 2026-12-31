@@ -35,9 +35,11 @@ Check "program starts" ($p.ExitCode -eq 0)
 # Saved scans must survive a silent uninstall.
 $scan = "$env:LOCALAPPDATA\Diskopolis\history\test\1.scan"
 New-Item -Force -ItemType File $scan | Out-Null
+$settings = "$env:LOCALAPPDATA\Diskopolis\settings.txt"
+Set-Content $settings "lang=tr"
 Start-Process "$home_\uninstall.exe" "/S" -Wait
 for ($i = 0; $i -lt 30 -and (Test-Path $home_); $i++) { Start-Sleep 1 }
-foreach ($gone in @($home_, $entry) + $links + $menus) {
+foreach ($gone in @($home_, $entry, $settings) + $links + $menus) {
     Check "removed $gone" (-not (Test-Path $gone))
 }
 Check "saved scans kept" (Test-Path $scan)

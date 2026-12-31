@@ -169,6 +169,11 @@ impl<'a> Reader<'a> {
 
 /// Where summaries live, e.g. `%LOCALAPPDATA%\Diskopolis\history`.
 pub fn default_dir() -> Option<PathBuf> {
+    Some(home()?.join("history"))
+}
+
+/// The program's own folder in the user's profile.
+pub fn home() -> Option<PathBuf> {
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let (base, name, before) = if cfg!(windows) {
         (env("LOCALAPPDATA")?, "Diskopolis", "Disk City")
@@ -186,7 +191,7 @@ pub fn default_dir() -> Option<PathBuf> {
     if !home.exists() && old.join("history").is_dir() {
         let _ = std::fs::rename(old, &home);
     }
-    Some(home.join("history"))
+    Some(home)
 }
 
 /// Every scanned folder keeps its summaries in a folder of its own.

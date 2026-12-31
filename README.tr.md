@@ -102,12 +102,13 @@ cargo run --release -- D:\Oyunlar
 | `N` | gece, gündüz, akşamüstü |
 | `T` | trafiği aç, kapat |
 | `Home` | kuşbakışı |
+| `F1` | bu liste, programın içinde |
 
 ## Gizlilik
 
 Hesap yok, telemetri yok, internet bağlantısı yok. Tarayıcı ad, boyut ve tarih okur; dosyalarını açmaz.
 
-*Ne büyüdü?* için her taramanın küçük bir özeti bilgisayarında kalır: 1 MB ve üstündeki her şeyin adı ve boyutu. Aynı panelden silebilirsin. Windows'ta yeri `%LOCALAPPDATA%\Diskopolis\history`.
+*Ne büyüdü?* için her taramanın küçük bir özeti bilgisayarında kalır: 1 MB ve üstündeki her şeyin adı ve boyutu. Aynı panelden silebilirsin. Windows'ta yeri `%LOCALAPPDATA%\Diskopolis\history`. Dil, günün saati ve pencere boyutu da yanındaki `settings.txt` dosyasında durur.
 
 Bilinen sınırlar, kodun yapısı ve katkı önerileri [İngilizce README](README.md) içinde.
 

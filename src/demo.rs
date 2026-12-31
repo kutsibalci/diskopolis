@@ -208,6 +208,91 @@ pub fn last_month(tree: &Tree) -> Snapshot {
     s
 }
 
+const TURKISH: &[(&str, &str)] = &[
+    ("Videos", "Videolar"),
+    ("Holidays", "Tatiller"),
+    ("Recordings", "Kayıtlar"),
+    ("Projects", "Projeler"),
+    ("Short film", "Kısa film"),
+    ("Pictures", "Resimler"),
+    ("Screenshots", "Ekran görüntüleri"),
+    ("Music", "Müzik"),
+    ("Albums", "Albümler"),
+    ("Samples", "Ses örnekleri"),
+    ("Documents", "Belgeler"),
+    ("University", "Üniversite"),
+    ("Invoices", "Faturalar"),
+    ("Books", "Kitaplar"),
+    ("Downloads", "İndirilenler"),
+    ("Games", "Oyunlar"),
+    ("Space Hauler", "Uzay Kamyoncusu"),
+    ("Dungeon Baker", "Zindan Fırıncısı"),
+    ("Dragon Tax Office", "Ejderha Vergi Dairesi"),
+    ("Rally 98", "Ralli 98"),
+    ("Code", "Kodlar"),
+    ("old-blog", "eski-blog"),
+    ("Models", "Modeller"),
+    ("Virtual machines", "Sanal makineler"),
+    ("Backups", "Yedekler"),
+    ("Phone", "Telefon"),
+    ("Old laptop", "Eski laptop"),
+    ("Browser", "Tarayıcı"),
+    ("Chat", "Sohbet"),
+    ("Editor", "Editör"),
+    ("beach", "plaj"),
+    ("ferry", "vapur"),
+    ("sunset", "gün batımı"),
+    ("stream", "yayın"),
+    ("meeting", "toplantı"),
+    ("screen", "ekran"),
+    ("take", "çekim"),
+    ("scene", "sahne"),
+    ("cut", "kurgu"),
+    ("birthday", "doğum günü"),
+    ("Screenshot", "Ekran görüntüsü"),
+    ("track", "parça"),
+    ("notes", "ders notu"),
+    ("thesis_final", "tez_final"),
+    ("slides", "sunum"),
+    ("invoice", "fatura"),
+    ("book", "kitap"),
+    ("archive", "arşiv"),
+    ("manual", "kılavuz"),
+    ("installer", "yükleyici"),
+    ("photos", "fotoğraflar"),
+    ("photo", "fotoğraf"),
+    ("backup", "yedek"),
+    ("voice", "ses"),
+];
+
+/// `Videos` → `Videolar`, `ferry-002.mov` → `vapur-002.mov`
+fn turkish(name: &str) -> String {
+    let look_up = |s: &str| TURKISH.iter().find(|(en, _)| *en == s).map(|(_, tr)| *tr);
+    if let Some(tr) = look_up(name) {
+        return tr.into();
+    }
+    match name.split_once('-') {
+        Some((stem, rest)) => format!("{}-{rest}", look_up(stem).unwrap_or(stem)),
+        None => name.into(),
+    }
+}
+
+/// Give the demo disk Turkish names. Sizes and layout stay the same.
+pub fn speak_turkish(tree: &mut Tree, changes: &mut crate::history::Changes) {
+    tree.root = "Örnek disk".into();
+    for id in 1..tree.len() {
+        let name = turkish(&tree.name(id));
+        tree.rename(id, &name);
+    }
+    for g in &mut changes.gone {
+        g.name = turkish(&g.name);
+    }
+    if let Some((_, path)) = &mut tree.stats.oldest {
+        let name = path.file_name().map(|n| turkish(&n.to_string_lossy()));
+        path.set_file_name(name.unwrap_or_default());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,6 +303,18 @@ mod tests {
         assert_eq!(t.node(Tree::ROOT).size, t.stats.bytes);
         assert_eq!(u64::from(t.node(Tree::ROOT).files), t.stats.files);
         assert!(t.stats.leftover_bytes > 0 && t.stats.leftover_bytes < t.stats.bytes);
+    }
+
+    #[test]
+    fn turkish_names() {
+        assert_eq!(turkish("Videos"), "Videolar");
+        assert_eq!(turkish("ferry-002.mov"), "vapur-002.mov");
+        assert_eq!(turkish("old-blog"), "eski-blog");
+        assert_eq!(turkish("node_modules"), "node_modules");
+        for (en, tr) in TURKISH {
+            let c = |s: &str| Category::of(&format!("{s}-1.mp4"));
+            assert_eq!(c(en), c(tr));
+        }
     }
 
     #[test]

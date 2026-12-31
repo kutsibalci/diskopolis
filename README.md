@@ -110,6 +110,7 @@ It needs OpenGL 3.3. On Linux, moving files to the trash uses `gio`, which is pa
 | `N` | night, day, dusk |
 | `T` | traffic on or off |
 | `Home` | overview |
+| `F1` | this list, inside the program |
 
 `diskopolis --help` lists the options for making pictures from the command line.
 
@@ -122,6 +123,8 @@ For *What grew?*, a small summary of each scan stays on your computer: names and
 - Windows: `%LOCALAPPDATA%\Diskopolis\history`
 - macOS: `~/Library/Application Support/Diskopolis/history`
 - Linux: `~/.local/share/diskopolis/history`
+
+Your language, time of day and window size are kept in `settings.txt` next to it.
 
 ## Good to know
 
@@ -143,6 +146,7 @@ For *What grew?*, a small summary of each scan stays on your computer: names and
 | `src/render.rs`, `src/shaders/` | OpenGL: shadows, reflections, bloom |
 | `src/app.rs`, `src/theme.rs` | the window, built with egui |
 | `src/report.rs` | the poster |
+| `src/settings.rs` | what is remembered between two starts |
 | `src/os.rs` | drives, file manager, recycle bin and its safety rules |
 | `installer/` | the Windows installer and its test |
 

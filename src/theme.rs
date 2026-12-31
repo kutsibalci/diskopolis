@@ -146,6 +146,7 @@ pub enum Icon {
     Sun,
     Home,
     Up,
+    Help,
 }
 
 /// A square button with a drawn icon (the bundled fonts carry no symbols).
@@ -193,6 +194,9 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, on: bool, tip: &str) -> Response {
                 c + vec2(5.8, 0.0),
             ];
             p.add(Shape::line(walls, s));
+        }
+        Icon::Help => {
+            p.text(c, egui::Align2::CENTER_CENTER, "?", bold(19.0), ink);
         }
         Icon::Up => {
             p.line_segment([c + vec2(0.0, 7.0), c + vec2(0.0, -7.0)], s);

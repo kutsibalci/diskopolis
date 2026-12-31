@@ -140,6 +140,11 @@ impl Tree {
         self.node(id).name.to_string_lossy().into_owned()
     }
 
+    /// Only the demo disk renames things.
+    pub fn rename(&mut self, id: u32, name: &str) {
+        self.nodes[id as usize].name = OsStr::new(name).into();
+    }
+
     pub fn path(&self, id: u32) -> PathBuf {
         let mut path = self.root.clone();
         for a in self.ancestry(id).into_iter().skip(1) {

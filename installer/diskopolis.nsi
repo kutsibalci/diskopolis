@@ -147,6 +147,9 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 
+  Delete "$LOCALAPPDATA\${APP}\settings.txt"
+  RMDir "$LOCALAPPDATA\${APP}"
+
   ; Saved scans belong to the user: keep them unless told otherwise.
   IfFileExists "$LOCALAPPDATA\${APP}\history\*.*" 0 done
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(ASK_HISTORY)" /SD IDNO IDNO done

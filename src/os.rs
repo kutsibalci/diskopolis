@@ -99,6 +99,18 @@ pub fn reveal(path: &Path) -> std::io::Result<()> {
     cmd.spawn().map(drop)
 }
 
+/// Open a web page in the user's browser.
+pub fn open_link(url: &str) -> std::io::Result<()> {
+    let opener = if cfg!(windows) {
+        "explorer.exe"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    Command::new(opener).arg(url).spawn().map(drop)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Guard {
     Fine,

@@ -6,6 +6,7 @@ rust-version = "1.95"
 description = "Fly through your disk as a 3D city: folders are districts, files are buildings."
 license = "GPL-3.0-or-later"
 readme = "README.md"
+repository = "https://github.com/kutsibalci/diskopolis"
 keywords = ["disk-usage", "visualization", "3d", "desktop", "egui"]
 categories = ["visualization", "filesystem"]
 exclude = ["docs/"]

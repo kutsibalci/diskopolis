@@ -17,6 +17,7 @@ mod render;
 mod report;
 mod scan;
 mod scene;
+mod settings;
 mod shot;
 mod theme;
 mod town;
@@ -59,23 +60,25 @@ fn main() -> eframe::Result {
         .map(|i| i.into_rgba8())
         .map(|i| egui::IconData { width: i.width(), height: i.height(), rgba: i.into_raw() })
         .unwrap_or_default();
+    let settings = settings::Settings::load();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Diskopolis")
             .with_app_id("diskopolis")
             .with_icon(icon)
-            .with_inner_size([1360.0, 840.0])
+            .with_inner_size(settings.window.unwrap_or([1360.0, 840.0]))
+            .with_maximized(settings.maximized)
             .with_min_inner_size([860.0, 560.0]),
         renderer: eframe::Renderer::Glow,
         centered: true,
         ..Default::default()
     };
-    let lang = args.lang.unwrap_or_else(i18n::Lang::detect);
+    let lang = args.lang.or(settings.lang).unwrap_or_else(i18n::Lang::detect);
     let unattended = args.shot.is_some();
     let result = eframe::run_native(
         "Diskopolis",
         options,
-        Box::new(|cc| Ok(Box::new(app::App::new(cc, args)?))),
+        Box::new(|cc| Ok(Box::new(app::App::new(cc, args, settings)?))),
     );
     if let Err(e) = &result
         && !unattended

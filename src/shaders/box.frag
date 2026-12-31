@@ -115,7 +115,16 @@ void main() {
         }
         float me = v_meta.z;
         if (me == u_pick.y) {
-            light_out += (vec3(1.0, 0.86, 0.45) * 0.35 + tint * 0.35) * (0.75 + 0.25 * sin(u_time * 5.0));
+            // Yellow edges, and only a breath of light on the walls, so the
+            // building keeps its windows and its colour.
+            vec3 gap = min(v_local, v_size - v_local);
+            float edge = abs(v_normal.x) > 0.5 ? min(gap.z, v_size.y - v_local.y)
+                       : abs(v_normal.y) > 0.5 ? min(gap.x, gap.z)
+                                               : min(gap.x, v_size.y - v_local.y);
+            float px = fwidth(v_world.x) + fwidth(v_world.y) + fwidth(v_world.z);
+            float line = 1.0 - smoothstep(px * 0.8, px * 1.8, edge);
+            float pulse = 0.8 + 0.2 * sin(u_time * 4.0);
+            light_out += vec3(1.0, 0.70, 0.12) * line * 1.6 * pulse + (tint + 0.12) * 0.13 * pulse;
         } else if (me == u_pick.x) {
             light_out += vec3(0.16) + tint * 0.28;
         }
